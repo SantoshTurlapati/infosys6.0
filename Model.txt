@@ -1,0 +1,34 @@
+package com.farmchainx.model;
+
+import jakarta.persistence.*;
+
+@Entity
+public class SupplyData {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private String farmer;
+    private String product;
+    private String stage;
+    private String location;
+    private int quantity;
+
+    // Getters & Setters
+    public Long getId() { return id; }
+    public String getFarmer() { return farmer; }
+    public void setFarmer(String farmer) { this.farmer = farmer; }
+
+    public String getProduct() { return product; }
+    public void setProduct(String product) { this.product = product; }
+
+    public String getStage() { return stage; }
+    public void setStage(String stage) { this.stage = stage; }
+
+    public String getLocation() { return location; }
+    public void setLocation(String location) { this.location = location; }
+
+    public int getQuantity() { return quantity; }
+    public void setQuantity(int quantity) { this.quantity = quantity; }
+}

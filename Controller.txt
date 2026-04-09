@@ -1,0 +1,57 @@
+package com.farmchainx.controller;
+
+import com.farmchainx.model.SupplyData;
+import com.farmchainx.repository.SupplyRepository;
+import com.farmchainx.service.AIService;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Controller
+public class SupplyController {
+
+    @Autowired
+    private SupplyRepository repo;
+
+    @Autowired
+    private AIService aiService;
+
+    @GetMapping("/")
+    public String home() {
+        return "index";
+    }
+
+    @GetMapping("/add")
+    public String addForm(Model model) {
+        model.addAttribute("data", new SupplyData());
+        return "add";
+    }
+
+    @PostMapping("/save")
+    public String save(@ModelAttribute SupplyData data) {
+        repo.save(data);
+        return "redirect:/dashboard";
+    }
+
+    @GetMapping("/dashboard")
+    public String dashboard(Model model) {
+        model.addAttribute("list", repo.findAll());
+        return "dashboard";
+    }
+
+    @GetMapping("/ai")
+    @ResponseBody
+    public String ai() {
+        List<Integer> quantities = repo.findAll()
+                .stream()
+                .map(SupplyData::getQuantity)
+                .collect(Collectors.toList());
+
+        return aiService.detectAnomalies(quantities);
+    }
+}

@@ -1,0 +1,18 @@
+package com.farmchainx.service;
+
+import org.springframework.stereotype.Service;
+import java.util.List;
+
+@Service
+public class AIService {
+
+    public String detectAnomalies(List<Integer> quantities) {
+        String result = "Anomalies: ";
+        for (int q : quantities) {
+            if (q > 1000) {
+                result += q + " ";
+            }
+        }
+        return result;
+    }
+}

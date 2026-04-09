@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Add Data</title>
+
+    <style>
+        body { font-family: Arial; background: #d4fc79; text-align:center; }
+        form { background:white; padding:20px; width:300px; margin:auto; border-radius:10px; }
+        input { width:90%; padding:8px; margin:8px; }
+        button { padding:10px; background:#3498db; color:white; border:none; }
+    </style>
+</head>
+
+<body>
+
+<h2>Add Supply Data</h2>
+
+<form th:action="@{/save}" th:object="${data}" method="post">
+    <input type="text" placeholder="Farmer Name" th:field="*{farmer}">
+    <input type="text" placeholder="Product" th:field="*{product}">
+    <input type="text" placeholder="Stage" th:field="*{stage}">
+    <input type="text" placeholder="Location" th:field="*{location}">
+    <input type="number" placeholder="Quantity" th:field="*{quantity}">
+    <button type="submit">Save</button>
+</form>
+
+</body>
+</html>

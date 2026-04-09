@@ -1,0 +1,7 @@
+package com.farmchainx.repository;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import com.farmchainx.model.SupplyData;
+
+public interface SupplyRepository extends JpaRepository<SupplyData, Long> {
+}

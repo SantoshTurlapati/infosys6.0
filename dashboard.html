@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Dashboard</title>
+
+    <style>
+        body { font-family: Arial; background:#96e6a1; text-align:center; }
+        table { margin:auto; width:80%; border-collapse:collapse; background:white; }
+        th { background:#2c3e50; color:white; padding:10px; }
+        td { padding:10px; border-bottom:1px solid #ddd; }
+    </style>
+</head>
+
+<body>
+
+<h2>Dashboard</h2>
+
+<table>
+<tr>
+<th>ID</th><th>Farmer</th><th>Product</th><th>Stage</th><th>Location</th><th>Quantity</th>
+</tr>
+
+<tr th:each="d : ${list}">
+<td th:text="${d.id}"></td>
+<td th:text="${d.farmer}"></td>
+<td th:text="${d.product}"></td>
+<td th:text="${d.stage}"></td>
+<td th:text="${d.location}"></td>
+<td th:text="${d.quantity}"></td>
+</tr>
+
+</table>
+
+</body>
+</html>
