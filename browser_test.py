@@ -7,6 +7,7 @@ with sync_playwright() as pw:
  def click(t):p.get_by_text(t,exact=True).first.click()
  print(p.locator('body').inner_text()[:250])
  p.screenshot(path='screen.png')
+ click('Try demo')
  click('＋ Add shipment')
  for k,v in dict(farmer='<b>test</b>',product='Mango',location='AP',quantity='1400').items():p.fill('[name='+k+']',v)
  click('Save shipment');p.reload();click('Open');click('Edit');p.select_option('[name=stage]','Packed');click('Save shipment');click('Open');assert 'Packed' in p.locator('dialog').inner_text()

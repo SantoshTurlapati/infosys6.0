@@ -11,7 +11,7 @@ Open docs/index.html in Chrome or run python -m http.server 8080 --directory doc
 
 ## Scope and tradeoffs
 
-The public demo stores fictional records in localStorage. Private mode uses in-memory access tokens and requires sign-in after refresh or expiry. Reload and sign in to see updates from other devices. Concurrent edits are last-write-wins. Deleting a row also removes its history. No automatic backups, recovery UI or shared team access are included. For sensitive use, isolate hosting from unrelated same-origin apps, configure email delivery and abuse controls, and review access and retention first.
+The public demo stores fictional records in localStorage. Private mode uses tab-scoped session storage and validates the account on refresh. Sign in again after expiry. The public home page offers separate registration, sign-in, password reset and demo flows. Reload and sign in to see updates from other devices. Concurrent edits are last-write-wins. Deleting a row also removes its history. No automatic backups, recovery UI or shared team access are included. For sensitive use, isolate hosting from unrelated same-origin apps, configure email delivery and abuse controls, and review access and retention first.
 
 Insights uses absolute modified Z-scores on shipment weights grouped by crop. It includes the current shipment in the sample and falls back to the starter 1,000 kg threshold for sparse or constant data. This is a statistical screening tool. Flags require human review. The reference chart uses nine selected Indian national crop totals from the [2023–24 final estimates](https://www.pib.gov.in/Pressreleaseshare.aspx?PRID=2058534), separate from the demo records. The animated illustration uses CSS perspective and a generated WebP.
 
