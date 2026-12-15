@@ -12,21 +12,22 @@ function seed(){
 }
 let rows=JSON.parse(localStorage.getItem('fc-demo-v1')||'null')??seed(),session=null,page=0,timer;
 function note(msg){let out=modal.open?$('#feedback'):$('[role=status]');out.textContent=msg;if(!modal.open){clearTimeout(timer);timer=setTimeout(()=>out.textContent='',5000)}}
-async function api(path,method='GET',body){
- const res=await fetch(endpoint+path,{method,headers:{apikey:key,'Content-Type':'application/json',...(session?{Authorization:'Bearer '+session.access_token}:{})},body:JSON.stringify(body)});
+async function api(path,method='GET',body,bearer=session?.access_token){
+ const res=await fetch(endpoint+path,{method,headers:{apikey:key,'Content-Type':'application/json',...(bearer?{Authorization:'Bearer '+bearer}:{})},body:JSON.stringify(body)});
  const data=await res.text(), obj=data?JSON.parse(data):null;
- if(!res.ok)throw Error(obj?.msg||obj?.message||'Request failed. Sign in again.');
+ if(!res.ok)throw Error(obj?.error_description||obj?.msg||obj?.message||'Request failed. Sign in again.');
  return obj
 }
 async function readAll(){
  const all=[];
  for(;;){const chunk=await api('/rest/v1/shipments?select=*&order=created_at.desc,id.desc&limit=500&offset='+all.length);if(!chunk.length)return all;all.push(...chunk)}
 }
-function local(){session=null;rows=JSON.parse(localStorage.getItem('fc-demo-v1'))??seed();modal.close();render(0)}
 async function save(id,values){
  if(session){
+ const owner=session;
  await api('/rest/v1/shipments'+(id?'?id=eq.'+encodeURIComponent(id):''),!values?'DELETE':id?'PATCH':'POST',values);
- rows=await readAll()
+ if(session!==owner)return;
+ const updated=await readAll();if(session!==owner)return;rows=updated
  }else{
  const next=structuredClone(rows);let r=next.find(x=>x.id===id);
  if(!values)next.splice(next.indexOf(r),1);
@@ -69,6 +70,7 @@ function render(p){
  '<section class="panel"><div class="line"><h2>'+['Recent shipments','Shipment log','Unusual quantities'][p]+'</h2>'+(p===0?btn('View all →',1):btn('↓ Export CSV','csv'))+'</div>'+
  (p===1?'<br><div class="actions"><input type="search" id="search" placeholder="Search crop, farmer, location or ID" aria-label="Search shipments"><select aria-label="Stage" id="stage">'+options(['All stages',...stages])+'</select></div>':p===2?'<p>Review absolute modified Z-scores above 3.5 within each crop. With fewer than five shipments or zero median absolute deviation, the fallback flags weights above 1,000 kg.</p>':'')+'<div class="scroll"></div></section>')+
  '<footer>'+(session?'Private Supabase workspace · '+esc(session.user.email):'Demo records are fictional. Changes stay in this browser. Use sample data only.')+'</footer>';
+ if(!session)main.insertAdjacentHTML('afterbegin','<div class="line" style="margin-bottom:15px"><small>Demo · Sample data only · Saved on this device</small><div class="actions">'+btn('Reset demo','reset')+btn('Exit demo','home')+'</div></div>');
  if(p===1){$('#search').oninput=table;$('#stage').onchange=table}
  if(p!==3)table()
 }
@@ -90,12 +92,12 @@ function csv(){
 }
 function popup(title,body,submit){
  modal.innerHTML='<div class="line"><h2>'+title+'</h2>'+btn('Close','close')+'</div><form>'+body+'</form><div id="feedback" class="danger" role="alert"></div>';
- modal.showModal();
+ modal.showModal();modal.onclose=()=>{if(!modal.open)modal.replaceChildren()};
  $('form').onsubmit=async e=>{
  e.preventDefault();const form=e.target,d=Object.fromEntries(new FormData(form));
  form.querySelectorAll('button').forEach(x=>x.disabled=true);
- try{await submit(d,e.submitter.value)}catch(err){note(err.message)}
- finally{form.querySelectorAll('button').forEach(x=>x.disabled=false)}
+ busy=true;modal.oncancel=ev=>ev.preventDefault();try{await submit(d,e.submitter?.value)}catch(err){note(err.message)}
+ finally{busy=false;modal.oncancel=null;form.querySelectorAll('button').forEach(x=>x.disabled=false)}
  }
 }
 function edit(r={}){
@@ -109,21 +111,88 @@ function details(i){
  const r=rows[i];
  popup(esc(r.product)+' · '+fmt(r.quantity)+' kg','<p>'+esc(r.farmer)+' · '+esc(r.location)+'<br><small>'+esc(r.id)+'</small></p><b>Stage history</b>'+r.history.map(h=>'<p>'+esc(h.stage)+'<br><small>'+date(h.at)+'</small></p>').join('')+'<div class="actions">'+btn('Edit','edit'+i,'primary')+btn('Delete','delete'+i,'danger')+'</div>')
 }
-$('#account').onclick=()=>{
- if(session)return popup('My account','<p>'+esc(session.user.email)+'</p><button>Sign out</button>',async()=>{try{await api('/auth/v1/logout','POST')}finally{local()}});
- if(!endpoint)return popup('Demo workspace','<p>Try the tracker with fictional shipments. Data is stored on this device. Cloud accounts require a configured Supabase project.</p><button>Reset demo data</button>',()=>{if(confirm('Replace local changes with sample records?')){localStorage.removeItem('fc-demo-v1');local()}});
- popup('Private workspace','<label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" minlength="10" required></label><button value="login" class="primary">Sign in</button> <button value="signup">Create account</button><p>Demo records stay separate. Refreshing signs you out locally.</p>',async(d,v)=>{
- const result=await api('/auth/v1/'+(v==='signup'?'signup':'token?grant_type=password'),'POST',d);
- if(!result.access_token)return note('Check your email for a confirmation link, then sign in.');
- session=result;
- try{rows=await readAll()}catch(e){session=null;throw e}
- modal.close();render(0);
- const current=session;setTimeout(()=>{if(current===session){local();note('Session expired. Sign in again.')}},result.expires_in*1000)
+const cacheKey='farmchainx.private.v1',demoKey='farmchainx.demo';
+let expiryTimer, busy=false;
+function home(){
+ modal.close();sessionStorage.removeItem(demoKey);
+ $('nav').innerHTML=btn('Home','home','active')+btn('How it works','guide')+btn('Try demo','demo');
+ $('#account').textContent=endpoint?'Sign in':'Demo mode';
+ main.innerHTML='<section class="hero" style="padding-block:44px"><div><span class="tag">Agricultural supply tracking</span><h1>From harvest<br>to delivery.</h1><p>Follow each shipment, review its history and spot unusual weights.</p><div class="actions">'+(endpoint?btn('Create account','signup','primary')+btn('Sign in','login'):btn('Explore demo','demo','primary'))+'</div></div><img src="farm.webp" alt="Miniature farm with a tractor and crop fields"></section><section id="guide" class="panel"><h2>How it works</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:22px;margin-top:20px">'+[
+ ['01 · Record a harvest','Enter the farmer, crop, location and weight in kilograms.'],
+ ['02 · Track the shipment','Update its stage as it is packed, transported and delivered.'],
+ ['03 · Review results','Check flagged weights, filter shipments and export your records.']
+ ].map(([h,p])=>'<div><b>'+h+'</b><p>'+p+'</p></div>').join('')+'</div><small>Try demo uses fictional records saved only in this browser. Sign in to work with private shipments.</small></section>';
+ window.scrollTo(0,0)
+}
+function reset(){
+ clearTimeout(expiryTimer);session=null;sessionStorage.removeItem(cacheKey);
+ rows=JSON.parse(localStorage.getItem('fc-demo-v1'))??seed();home()
+}
+function demo(){sessionStorage.setItem(demoKey,'1');modal.close();render(0)}
+function scheduleExpiry(){
+ clearTimeout(expiryTimer);
+ expiryTimer=setTimeout(()=>{reset();note('Session expired. Please sign in again.')},Math.max(0,session.until-Date.now()))
+}
+async function enter(token,until){
+ if(!token||!Number.isFinite(until)||until<=Date.now())throw Error('Session expired. Please sign in again.');
+ const current={access_token:token,until};
+ session=current;
+ try{
+ current.user=await api('/auth/v1/user');
+ const records=await readAll();
+ if(Date.now()>=until)throw Error('Session expired. Please sign in again.');
+ sessionStorage.setItem(cacheKey,JSON.stringify({token,until}));
+ sessionStorage.removeItem(demoKey);rows=records;scheduleExpiry();modal.close();render(0)
+ }catch(err){session=null;sessionStorage.removeItem(cacheKey);throw err}
+}
+const emailField='<label>Email<input required autocomplete="email" name="email" type="email"></label>';
+const passwords='<label>Password · 10 characters minimum<input required minlength="10" name="password" autocomplete="new-password" type="password"></label><label>Confirm password<input required name="confirm" autocomplete="new-password" type="password"></label>';
+function auth(mode){
+ const signup=mode==='signup',forgot=mode==='forgot';
+ const title=signup?'Create account':forgot?'Reset password':'Sign in';
+ popup(title,emailField+(forgot?'':signup?passwords:'<label>Password<input required name="password" autocomplete="current-password" type="password"></label>')+'<div class="actions"><button class="primary">'+(forgot?'Send reset link':title)+'</button>'+btn(signup||forgot?'Back to sign in':'Create account',signup||forgot?'login':'signup')+'</div>'+(signup||forgot?'':'<p>'+btn('Forgot password?','forgot')+'</p>')+'<small>Demo shipments stay separate from your private account.</small>',async d=>{
+ if(signup&&d.password!==d.confirm)throw Error('Passwords do not match.');
+ delete d.confirm;
+ const result=await api('/auth/v1/'+(forgot?'recover':signup?'signup':'token?grant_type=password'),'POST',d);
+ if(forgot||!result?.access_token)return popup('Check your email','<p>'+(forgot?'If the account exists, follow the password reset link.':'Follow the confirmation link to activate your account. If already registered, sign in.')+'</p>'+btn('Back to sign in','login'));
+ await enter(result.access_token,Date.now()+result.expires_in*1000)
  })
+}
+$('#account').onclick=()=>{
+ if(busy)return;
+ if(session)return popup('My account','<p>'+esc(session.user.email)+'</p><button class="primary">Sign out</button>',async()=>{try{await api('/auth/v1/logout?scope=local','POST')}finally{reset()}});
+ if(endpoint)auth('login');else demo()
 };
+async function start(){
+ const params=new URLSearchParams(location.hash.slice(1)),token=params.get('access_token');
+ if(token||params.has('error'))history.replaceState(null,'',location.pathname+location.search);
+ if(params.has('error')){reset();note('This link is invalid or expired. Request a new link.');return}
+ if(token&&params.get('type')==='recovery'){
+ reset();return popup('Choose a new password',passwords+'<button class="primary">Update password</button>',async d=>{
+ if(d.password!==d.confirm)throw Error('Passwords do not match.');
+ await api('/auth/v1/user','PUT',{password:d.password},token);
+ modal.close();auth('login');note('Password updated. Sign in with your new password.')
+ })
+ }
+ busy=true;
+ try{
+ const saved=JSON.parse(sessionStorage.getItem(cacheKey)||'null');
+ if(endpoint&&(token||saved)){
+ main.textContent='Loading your shipments…';
+ await enter(token||saved.token,token?Date.now()+Number(params.get('expires_in'))*1000:saved.until)
+ }else if(sessionStorage.getItem(demoKey))demo();else home()
+ }catch(err){reset();note(err.message)}finally{busy=false}
+}
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 document.addEventListener('click',e=>{
  const a=e.target.dataset.act;if(!a)return;
- if(pages[a])render(+a);
+ if(busy)return;
+ if(a==='home')home();
+ else if(a==='demo')demo();
+ else if(a==='guide')$('#guide').scrollIntoView({behavior:'smooth'});
+ else if(['login','signup','forgot'].includes(a))auth(a);
+ else if(a==='reset'&&confirm('Replace your local changes with the original sample shipments?')){localStorage.removeItem('fc-demo-v1');reset();demo()}
+ else if(pages[a])render(+a);
  else if(a==='close')modal.close();
  else if(a==='new')edit();
  else if(a==='csv')csv();
@@ -131,7 +200,7 @@ document.addEventListener('click',e=>{
  else if(a.startsWith('edit'))edit(rows[+a.slice(4)]);
  else if(a.startsWith('delete')){const id=rows[+a.slice(6)].id;popup('Delete shipment?','<p>The stage history will also be removed.</p><button class="danger">Confirm deletion</button>',()=>save(id))}
 });
-render(0);
+start();
 function bars(entries){
  const max=Math.max(1,...entries.map(([,n])=>n));
  return entries.map(([label,n])=>'<div class="line"><span>'+esc(label)+'</span><b>'+fmt(n)+'</b></div><progress aria-label="'+esc(label)+'" max="'+max+'" value="'+n+'"></progress>').join('')
